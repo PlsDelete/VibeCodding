@@ -1,0 +1,219 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Заявка на консультацию";
+}
+
+<style>
+    .page-wrap {
+        max-width: 900px;
+    }
+
+    .soft-card {
+        border: 1px solid #e9ecef;
+        border-radius: 14px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+        background: #fff;
+    }
+
+    .request-item-title {
+        font-weight: 600;
+    }
+
+    .request-meta {
+        font-size: .9rem;
+        color: #6c757d;
+    }
+
+    .field-error {
+        font-size: .875rem;
+        color: #dc3545;
+        margin-top: .25rem;
+    }
+</style>
+
+<div class="container py-4 page-wrap">
+    <div class="mb-4">
+        <h1 class="mb-2">Форма заявки на консультацию</h1>
+        <p class="text-muted mb-0">Заполните форму ниже. После отправки заявка сразу появится в списке последних обращений.</p>
+    </div>
+
+    <div id="statusMessage" class="alert d-none" role="alert"></div>
+
+    <form id="requestForm" class="soft-card p-4 mb-4">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-6">
+                <label for="fullName" class="form-label">ФИО</label>
+                <input id="fullName" name="fullName" class="form-control" />
+                <div id="fullNameError" class="field-error d-none"></div>
+            </div>
+
+            <div class="col-md-6">
+                <label for="department" class="form-label">Отдел</label>
+                <input id="department" name="department" class="form-control" />
+                <div id="departmentError" class="field-error d-none"></div>
+            </div>
+
+            <div class="col-md-8">
+                <label for="topic" class="form-label">Тема обращения</label>
+                <input id="topic" name="topic" class="form-control" />
+                <div id="topicError" class="field-error d-none"></div>
+            </div>
+
+            <div class="col-md-4">
+                <label for="priority" class="form-label">Приоритет</label>
+                <select id="priority" name="priority" class="form-select" required>
+                    <option value="низкий">Низкий</option>
+                    <option value="средний" selected>Средний</option>
+                    <option value="высокий">Высокий</option>
+                </select>
+            </div>
+
+            <div class="col-12">
+                <button type="submit" class="btn btn-primary px-4">Отправить</button>
+            </div>
+        </div>
+    </form>
+
+    <h2 class="h4 mb-3">Последние заявки</h2>
+    <div id="requestsList" class="d-grid gap-2"></div>
+</div>
+
+<script>
+    const form = document.getElementById('requestForm');
+    const message = document.getElementById('statusMessage');
+    const requestsList = document.getElementById('requestsList');
+
+    const fullNameInput = document.getElementById('fullName');
+    const departmentInput = document.getElementById('department');
+    const topicInput = document.getElementById('topic');
+
+    function showMessage(text, isSuccess) {
+        message.textContent = text;
+        message.classList.remove('d-none', 'alert-success', 'alert-danger');
+        message.classList.add(isSuccess ? 'alert-success' : 'alert-danger');
+    }
+
+    function clearFieldError(inputId, errorId) {
+        const input = document.getElementById(inputId);
+        const error = document.getElementById(errorId);
+
+        input.classList.remove('is-invalid');
+        error.classList.add('d-none');
+        error.textContent = '';
+    }
+
+    function setFieldError(inputId, errorId, text) {
+        const input = document.getElementById(inputId);
+        const error = document.getElementById(errorId);
+
+        input.classList.add('is-invalid');
+        error.textContent = text;
+        error.classList.remove('d-none');
+    }
+
+    function clearValidationErrors() {
+        clearFieldError('fullName', 'fullNameError');
+        clearFieldError('department', 'departmentError');
+        clearFieldError('topic', 'topicError');
+    }
+
+    function validateForm() {
+        clearValidationErrors();
+
+        let isValid = true;
+
+        if (!fullNameInput.value.trim()) {
+            setFieldError('fullName', 'fullNameError', 'Укажите ФИО');
+            isValid = false;
+        }
+
+        if (!departmentInput.value.trim()) {
+            setFieldError('department', 'departmentError', 'Укажите отдел');
+            isValid = false;
+        }
+
+        if (!topicInput.value.trim()) {
+            setFieldError('topic', 'topicError', 'Укажите тему обращения');
+            isValid = false;
+        }
+
+        return isValid;
+    }
+
+    function getPriorityBadge(priority) {
+        const value = (priority || '').toLowerCase();
+
+        if (value === 'высокий') return 'danger';
+        if (value === 'средний') return 'warning text-dark';
+        return 'secondary';
+    }
+
+    async function loadRequests() {
+        const response = await fetch('/api/requests');
+        const data = await response.json();
+
+        requestsList.innerHTML = '';
+
+        if (!data.length) {
+            requestsList.innerHTML = '<div class="soft-card p-3 text-muted">Заявок пока нет</div>';
+            return;
+        }
+
+        for (const item of data) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'soft-card p-3';
+
+            const date = new Date(item.createdAtUtc).toLocaleString();
+            const badgeClass = getPriorityBadge(item.priority);
+
+            wrapper.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div class="request-item-title">${item.fullName}</div>
+                    <span class="badge bg-${badgeClass}">${item.priority}</span>
+                </div>
+                <div class="mb-1"><strong>Отдел:</strong> ${item.department}</div>
+                <div class="mb-2"><strong>Тема:</strong> ${item.topic}</div>
+                <div class="request-meta">Создано: ${date}</div>
+            `;
+
+            requestsList.appendChild(wrapper);
+        }
+    }
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        if (!validateForm()) {
+            showMessage('Пожалуйста, заполните обязательные поля.', false);
+            return;
+        }
+
+        const payload = {
+            fullName: fullNameInput.value.trim(),
+            department: departmentInput.value.trim(),
+            topic: topicInput.value.trim(),
+            priority: document.getElementById('priority').value
+        };
+
+        const response = await fetch('/api/requests', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        if (response.ok) {
+            showMessage('Заявка успешно отправлена.', true);
+            form.reset();
+            document.getElementById('priority').value = 'средний';
+            clearValidationErrors();
+            await loadRequests();
+            return;
+        }
+
+        const error = await response.json();
+        showMessage(error.message ?? 'Не удалось отправить заявку.', false);
+    });
+
+    loadRequests();
+</script>
